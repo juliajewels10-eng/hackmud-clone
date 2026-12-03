@@ -1,0 +1,69 @@
+{
+    "players": {
+        "trust": {
+            "pw_hash": "020931e0499be41d256f59ab486f4833248125e3689ab58d5ac6f0fc169ec9bb",
+            "gc": 999999,
+            "tier": 4,
+            "scripts": [
+                "sys.status",
+                "sys.loc",
+                "accts.balance",
+                "accts.xfer_gc_to",
+                "scripts.trust"
+            ],
+            "upgrades": [
+                "glock_v1"
+            ]
+        },
+        "juliajewels": {
+            "pw_hash": "8f27a928a594872e6f6aa84f866606b4d67f02a347576885320a7f76c8c10af9",
+            "gc": 500,
+            "tier": 1,
+            "scripts": [
+                "sys.status",
+                "sys.loc",
+                "accts.balance",
+                "accts.xfer_gc_to",
+                "scripts.trust"
+            ],
+            "upgrades": []
+        }
+    },
+    "npcs": {
+        "abndnd_bank.pub_99x": {
+            "tier": 1,
+            "gc": 1250,
+            "locks": [
+                {
+                    "type": "EZ_21",
+                    "key": "unlock",
+                    "solved": false
+                },
+                {
+                    "type": "c001",
+                    "key": "red",
+                    "solved": false
+                }
+            ],
+            "lore": "LOG_04: Left 1K250GC in the buffer. Don't tell SysAdmin."
+        },
+        "corp_vault.sec_404": {
+            "tier": 2,
+            "gc": 4800,
+            "locks": [
+                {
+                    "type": "EZ_35",
+                    "key": "open",
+                    "digit": 7,
+                    "solved": false
+                },
+                {
+                    "type": "DATA_CHECK",
+                    "answer": "741",
+                    "solved": false
+                }
+            ],
+            "lore": "MEMO: Project OVERRIDE phase 2 is live on subnet 4."
+        }
+    }
+}

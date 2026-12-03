@@ -1,0 +1,12 @@
+{
+    "admin": {
+        "password_hash": "ce603774135699e9abdfd65eb1f2733774da58af91782528e82ef5f9efdb8fba",
+        "clearance": "OMEGA",
+        "credits": 5000
+    },
+    "JuliaJewels420": {
+        "password_hash": "8f27a928a594872e6f6aa84f866606b4d67f02a347576885320a7f76c8c10af9",
+        "clearance": "LEVEL 1",
+        "credits": 100
+    }
+}

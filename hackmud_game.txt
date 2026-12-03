@@ -1,0 +1,272 @@
+import getpass
+import hashlib
+import json
+import os
+import random
+import re
+import time
+
+# ANSI Colors matching hackmud's aesthetic
+G = "\033[92m"   # Green (Success / Trust)
+R = "\033[91m"   # Red (Failure / Hardline)
+Y = "\033[93m"   # Yellow (Keys / Warnings)
+C = "\033[96m"   # Cyan (Scripts / Users)
+M = "\033[95m"   # Magenta (Locks / Lore)
+W = "\033[97m"   # White
+DIM = "\033[90m" # Gray
+RST = "\033[0m"  # Reset
+
+DB_FILE = "hackmud_world.json"
+
+def type_print(text, delay=0.015, end="\n"):
+    for char in text:
+        print(char, end="", flush=True)
+        time.sleep(delay)
+    print(end, end="", flush=True)
+
+def hash_pw(pw):
+    return hashlib.sha256(pw.encode()).hexdigest()
+
+def format_gc(amount):
+    # hackmud style currency formatting (e.g., 1K500GC)
+    if amount >= 1000:
+        return f"{Y}{amount // 1000}K{amount % 1000:03d}GC{RST}"
+    return f"{Y}{amount}GC{RST}"
+
+def load_world():
+    if not os.path.exists(DB_FILE):
+        world = {
+            "players": {
+                "trust": {
+                    "pw_hash": hash_pw("sys_init"),
+                    "gc": 999999,
+                    "tier": 4,
+                    "scripts": ["sys.status", "sys.loc", "accts.balance", "accts.xfer_gc_to", "scripts.trust"],
+                    "upgrades": ["glock_v1"]
+                }
+            },
+            # Procedural NPC Targets (locs)
+            "npcs": {
+                "abndnd_bank.pub_99x": {
+                    "tier": 1,
+                    "gc": 1250,
+                    "locks": [
+                        {"type": "EZ_21", "key": "unlock", "solved": False},
+                        {"type": "c001", "key": "red", "solved": False}
+                    ],
+                    "lore": "LOG_04: Left 1K250GC in the buffer. Don't tell SysAdmin."
+                },
+                "corp_vault.sec_404": {
+                    "tier": 2,
+                    "gc": 4800,
+                    "locks": [
+                        {"type": "EZ_35", "key": "open", "digit": 7, "solved": False},
+                        {"type": "DATA_CHECK", "answer": "741", "solved": False}
+                    ],
+                    "lore": "MEMO: Project OVERRIDE phase 2 is live on subnet 4."
+                }
+            }
+        }
+        save_world(world)
+        return world
+    with open(DB_FILE, "r") as f:
+        return json.load(f)
+
+def save_world(world):
+    with open(DB_FILE, "w") as f:
+        json.dump(world, f, indent=4)
+
+def parse_hackmud_cmd(raw_input):
+    """
+    Parses commands like: target.script { key: "val", num: 5 }
+    """
+    raw_input = raw_input.strip()
+    match = re.match(r"^([a-zA-Z0-9_]+\.[a-zA-Z0-9_]+)(?:\s*\{(.*)\})?$", raw_input)
+    if not match:
+        return None, None
+
+    script_name = match.group(1)
+    args_str = match.group(2)
+    args = {}
+
+    if args_str:
+        # Parse key: value pairs inside { }
+        pairs = re.findall(r'([a-zA-Z0-9_]+)\s*:\s*("[^"]*"|\'[^\']*\'|\d+)', args_str)
+        for k, v in pairs:
+            if v.startswith(('"', "'")):
+                args[k] = v[1:-1]
+            else:
+                args[k] = int(v)
+    return script_name, args
+
+# --- AUTHENTICATION ---
+def auth_menu(world):
+    type_print(f"{G}=== TRUST_OS // v0.94.2 ==={RST}")
+    while True:
+        print(f"\n{DIM}[1]{RST} Connect User  {DIM}[2]{RST} Create User  {DIM}[3]{RST} Disconnect")
+        choice = input(f"{G}>> {RST}").strip()
+
+        if choice == "1":
+            user = input("user: ").strip().lower()
+            pw = getpass.getpass("pass: ")
+            if user in world["players"] and world["players"][user]["pw_hash"] == hash_pw(pw):
+                type_print(f"{G}CONNECTION ESTABLISHED.{RST}\n")
+                return user
+            type_print(f"{R}ACCESS DENIED.{RST}")
+
+        elif choice == "2":
+            user = input("new_user (lowercase, no spaces): ").strip().lower()
+            if not re.match(r"^[a-z0-9_]{3,15}$", user):
+                type_print(f"{R}Invalid format. Use 3-15 lowercase letters/numbers/underscores.{RST}")
+                continue
+            if user in world["players"]:
+                type_print(f"{R}User already exists.{RST}")
+                continue
+            pw = getpass.getpass("new_pass: ")
+            world["players"][user] = {
+                "pw_hash": hash_pw(pw),
+                "gc": 500,
+                "tier": 1,
+                "scripts": ["sys.status", "sys.loc", "accts.balance", "accts.xfer_gc_to", "scripts.trust"],
+                "upgrades": []
+            }
+            save_world(world)
+            type_print(f"{G}User '{user}' initialized with 500GC.{RST}")
+
+        elif choice == "3":
+            return None
+
+# --- HACKMUD SHELL ---
+def run_shell(world, username):
+    player = world["players"][username]
+    type_print(f"Type {C}scripts.trust{RST} to view available system scripts, or {R}exit{RST} to log out.\n")
+
+    while True:
+        raw = input(f"{C}{username}{RST}{DIM}@{RST}{G}trust{RST} {W}>>{RST} ").strip()
+        if not raw:
+            continue
+        if raw in ("exit", "logout", "quit"):
+            save_world(world)
+            type_print(f"{DIM}Session saved. Disconnecting...{RST}")
+            break
+        if raw == "clear":
+            os.system("cls" if os.name == "nt" else "clear")
+            continue
+
+        script, args = parse_hackmud_cmd(raw)
+        if not script:
+            print(f"{R}SyntaxError:{RST} Expected format {C}user.script{RST} or {C}user.script {{ key: \"value\" }}{RST}")
+            continue
+
+        # 1. BUILT-IN SYSTEM SCRIPTS
+        if script == "scripts.trust":
+            print(f"{W}Available Trust Scripts:{RST}")
+            for s in player["scripts"]:
+                print(f"  {C}{s}{RST}")
+            print(f"\n{W}Known NPC Locations (Targets):{RST}")
+            for npc, data in world["npcs"].items():
+                status = f"{G}[BREACHED]{RST}" if all(l["solved"] for l in data["locks"]) else f"{R}[LOCKED - T{data['tier']}]{RST}"
+                print(f"  {M}{npc}{RST} {status}")
+
+        elif script == "sys.status":
+            print(f"User: {C}{username}{RST} | Clearance: {G}TIER {player['tier']}{RST} | Balance: {format_gc(player['gc'])}")
+            print(f"Loaded Upgrades: {Y}{player['upgrades'] if player['upgrades'] else 'None'}{RST}")
+
+        elif script == "accts.balance":
+            print(f"Current Balance: {format_gc(player['gc'])}")
+
+        elif script == "accts.xfer_gc_to":
+            to_user = args.get("to")
+            amt = args.get("amount", 0)
+            if not to_user or amt <= 0:
+                print(f'{R}Usage:{RST} accts.xfer_gc_to {{ to: "username", amount: 100 }}')
+            elif to_user not in world["players"]:
+                print(f"{R}Error:{RST} User '{to_user}' does not exist.")
+            elif player["gc"] < amt:
+                print(f"{R}Error:{RST} Insufficient GC.")
+            else:
+                player["gc"] -= amt
+                world["players"][to_user]["gc"] += amt
+                save_world(world)
+                print(f"{G}Transferred {format_gc(amt)} to {C}{to_user}{RST}.")
+
+        # 2. BREACHING NPC TARGETS (e.g. abndnd_bank.pub_99x { EZ_21: "unlock" })
+        elif script in world["npcs"]:
+            npc = world["npcs"][script]
+            all_solved = True
+
+            for lock in npc["locks"]:
+                if lock["solved"]:
+                    continue
+
+                all_solved = False
+                l_type = lock["type"]
+
+                # EZ_21 Lock Logic
+                if l_type == "EZ_21":
+                    guess = args.get("EZ_21")
+                    if not guess:
+                        print(f"{R}!LOCK_ERROR!{RST} {M}EZ_21{RST} lock engaged. Pass {{ EZ_21: \"<command>\" }} (Hint: unlock, open, release)")
+                    elif guess == lock["key"]:
+                        lock["solved"] = True
+                        type_print(f"{G}LOCK_UNLOCKED:{RST} {M}EZ_21{RST}")
+                    else:
+                        print(f"{R}ACCESS DENIED:{RST} '{guess}' is not the correct {M}EZ_21{RST} unlock command.")
+                    break
+
+                # c001 Color Lock Logic
+                elif l_type == "c001":
+                    guess = args.get("c001")
+                    if not guess:
+                        print(f"{R}!LOCK_ERROR!{RST} {M}c001{RST} color lock engaged. Pass {{ c001: \"<color>\" }} (Hint: red, blue, green)")
+                    elif guess == lock["key"]:
+                        lock["solved"] = True
+                        type_print(f"{G}LOCK_UNLOCKED:{RST} {M}c001{RST}")
+                    else:
+                        print(f"{R}ACCESS DENIED:{RST} '{guess}' failed {M}c001{RST} check.")
+                    break
+
+                # EZ_35 Lock Logic (Command + Digit)
+                elif l_type == "EZ_35":
+                    guess = args.get("EZ_35")
+                    digit = args.get("digit")
+                    if guess != lock["key"]:
+                        print(f"{R}!LOCK_ERROR!{RST} {M}EZ_35{RST} engaged. Pass {{ EZ_35: \"<cmd>\", digit: <0-9> }}")
+                    elif digit != lock["digit"]:
+                        print(f"{Y}PARTIAL_MATCH:{RST} Command accepted, but {Y}digit{RST} is incorrect.")
+                    else:
+                        lock["solved"] = True
+                        type_print(f"{G}LOCK_UNLOCKED:{RST} {M}EZ_35{RST}")
+                    break
+
+                # DATA_CHECK Lore Lock
+                elif l_type == "DATA_CHECK":
+                    ans = str(args.get("DATA_CHECK", ""))
+                    if not ans:
+                        print(f"{R}!LOCK_ERROR!{RST} {M}DATA_CHECK{RST}: 'Number of locks on Tier 1 + Tier 2 targets combined, followed by 41?'")
+                    elif ans == lock["answer"]:
+                        lock["solved"] = True
+                        type_print(f"{G}LOCK_UNLOCKED:{RST} {M}DATA_CHECK{RST}")
+                    else:
+                        print(f"{R}ACCESS DENIED:{RST} Data mismatch.")
+                    break
+
+            # Check if breach just completed
+            if all(l["solved"] for l in npc["locks"]):
+                print(f"\n{G}=== CONNECTION BREACHED: {script} ==={RST}")
+                print(f"{W}Extracted Data:{RST} {DIM}{npc['lore']}{RST}")
+                if npc["gc"] > 0:
+                    stolen = npc["gc"]
+                    npc["gc"] = 0
+                    player["gc"] += stolen
+                    print(f"{G}Siphoned {format_gc(stolen)} into your account!{RST}")
+                save_world(world)
+
+        else:
+            print(f"{R}ScriptNotFound:{RST} '{script}' does not exist or is offline.")
+
+if __name__ == "__main__":
+    world_data = load_world()
+    active_user = auth_menu(world_data)
+    if active_user:
+        run_shell(world_data, active_user)
